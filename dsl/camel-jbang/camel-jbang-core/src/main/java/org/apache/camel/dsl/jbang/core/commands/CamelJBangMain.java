@@ -317,7 +317,8 @@ public class CamelJBangMain implements Command<CommandInvocation> {
                     .addSubcommand("kamelet", CommandTree.lazy(() -> cmd(new CatalogKamelet())))
                     .addSubcommand("transformer", CommandTree.lazy(() -> cmd(new CatalogTransformer())))
                     .addSubcommand("language", CommandTree.lazy(() -> cmd(new CatalogLanguage())))
-                    .addSubcommand("other", CommandTree.lazy(() -> cmd(new CatalogOther()))));
+                    .addSubcommand("other", CommandTree.lazy(() -> cmd(new CatalogOther())))
+                    .addSubcommand("recipe", CommandTree.lazy(() -> cmd(new RecipeCommand()))));
         }
         if (shouldCreate(only, "cmd")) {
             commandLine.addSubcommand("cmd", new CommandTree(cmd(new CamelAction()))
@@ -408,6 +409,9 @@ public class CamelJBangMain implements Command<CommandInvocation> {
         }
         if (shouldCreate(only, "explain")) {
             commandLine.addSubcommand("explain", new CommandTree(cmd(new Explain())));
+        }
+        if (shouldCreate(only, "recipe")) {
+            commandLine.addSubcommand("recipe", new CommandTree(cmd(new RecipeCommand())));
         }
         if (shouldCreate(only, "overview")) {
             commandLine.addSubcommand("overview", new CommandTree(cmd(new Overview())));

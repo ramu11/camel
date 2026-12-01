@@ -92,6 +92,20 @@ public class CatalogSamplesTest {
     }
 
     @Test
+    void anExactRecipeIdWorksWithoutThePrefixEvenWhenKindIsEip() {
+        CamelCatalog catalog = new DefaultCamelCatalog();
+        JsonObject answer = CatalogSamples.sample(catalog, "eip", "file-polling-with-idempotent-repository", 1);
+
+        assertThat(answer.getString("id")).isEqualTo("file-polling-with-idempotent-repository");
+        assertThat(answer.getString("markdown")).contains(
+                "Recipe ID: `file-polling-with-idempotent-repository`", "```yaml",
+                "## Adaptation guidance",
+                "Preserve both `move: done` and `moveFailed: failed`",
+                "Do not add `noop: true` or `delete: true`");
+        assertThat(answer.get("error")).isNull();
+    }
+
+    @Test
     void theTopLevelEntriesDocumentedOnAnotherPageHaveSamples() {
         // CAMEL-25719: their examples are on the page of what they belong to (route templates, the REST DSL,
         // transformers, validators, the configuration utilities), which the samples did not read
@@ -249,7 +263,7 @@ public class CatalogSamplesTest {
     void theToolIsOnTheSharedRegistry() {
         ToolDescriptor td = ToolRegistry.authoringTools().stream()
                 .filter(t -> t.name().equals("camel_catalog_sample")).findFirst().orElseThrow();
-        assertThat(td.params()).anyMatch(p -> p.name().equals("name") && p.required());
+        assertThat(td.params()).anyMatch(p -> p.name().equals("name") && !p.required());
         assertThat(td.params()).anyMatch(p -> p.name().equals("limit") && !p.required());
     }
 
