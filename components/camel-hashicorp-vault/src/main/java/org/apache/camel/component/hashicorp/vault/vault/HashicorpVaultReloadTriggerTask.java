@@ -144,7 +144,7 @@ public class HashicorpVaultReloadTriggerTask extends ServiceSupport implements C
     }
 
     @Override
-    protected void doStop() throws Exception {
+    protected synchronized void doStop() throws Exception {
         if (vaultClient != null) {
             // stop renewing the token, and revoke the token of the login
             vaultClient.close();
@@ -155,7 +155,7 @@ public class HashicorpVaultReloadTriggerTask extends ServiceSupport implements C
     }
 
     @Override
-    protected void doShutdown() throws Exception {
+    protected synchronized void doShutdown() throws Exception {
         super.doShutdown();
 
         client = null;
@@ -165,7 +165,7 @@ public class HashicorpVaultReloadTriggerTask extends ServiceSupport implements C
     }
 
     @Override
-    public void run() {
+    public synchronized void run() {
         VaultTemplate vault = client;
         if (vault == null) {
             // stopped
@@ -272,14 +272,12 @@ public class HashicorpVaultReloadTriggerTask extends ServiceSupport implements C
      * reload, it does not throw it.
      */
     private boolean reload(ContextReloadStrategy reload) {
-        int failed = reload.getFailedCounter();
         try {
-            reload.onReload(this);
+            return reload.tryReload(this);
         } catch (Exception e) {
             LOG.warn("Error reloading CamelContext due to {}", e.getMessage(), e);
             return false;
         }
-        return reload.getFailedCounter() == failed;
     }
 
     protected boolean matchSecret(String name) {
