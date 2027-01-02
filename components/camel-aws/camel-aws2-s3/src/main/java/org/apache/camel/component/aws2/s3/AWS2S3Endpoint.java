@@ -24,6 +24,7 @@ import org.apache.camel.Consumer;
 import org.apache.camel.Processor;
 import org.apache.camel.Producer;
 import org.apache.camel.component.aws2.s3.client.AWS2S3ClientFactory;
+import org.apache.camel.component.aws2.s3.stream.AWS2S3StreamUploadNamingState;
 import org.apache.camel.component.aws2.s3.stream.AWS2S3StreamUploadProducer;
 import org.apache.camel.spi.BodyType;
 import org.apache.camel.spi.BodyType.Carrier;
@@ -147,6 +148,8 @@ public class AWS2S3Endpoint extends ScheduledPollEndpoint implements EndpointSer
     private static final int DEFAULT_IN_PROGRESS_CACHE_SIZE = 10000;
 
     private S3Client s3Client;
+    // Shared by all streaming-upload producers created for this endpoint.
+    private final AWS2S3StreamUploadNamingState streamUploadNamingState = new AWS2S3StreamUploadNamingState();
 
     @UriPath(description = "The name of the bucket, or its ARN such as arn:aws:s3:::mybucket, of which the part after the"
                            + " last colon is used as the name. The producer operations evaluate a Simple expression in it,"
@@ -342,6 +345,10 @@ public class AWS2S3Endpoint extends ScheduledPollEndpoint implements EndpointSer
 
     public S3Client getS3Client() {
         return s3Client;
+    }
+
+    public AWS2S3StreamUploadNamingState getStreamUploadNamingState() {
+        return streamUploadNamingState;
     }
 
     public int getMaxMessagesPerPoll() {

@@ -23,7 +23,6 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Comparator;
 import java.util.Date;
-import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.TimeZone;
@@ -31,7 +30,6 @@ import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeUnit;
-import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.locks.Lock;
 import java.util.concurrent.locks.ReentrantLock;
 
@@ -77,27 +75,15 @@ public class AWS2S3StreamUploadProducer extends DefaultProducer {
 
     private static final Logger LOG = LoggerFactory.getLogger(AWS2S3StreamUploadProducer.class);
     private static final String TIMEOUT_CHECKER_EXECUTOR_NAME = "S3_Streaming_Upload_Timeout_Checker";
-    // the number of timestamp windows whose completed uploads are counted
-    private static final int MAX_COUNTED_WINDOWS = 10000;
     // the runs of the timeout task that try to upload the buffered data of an upload before it is given up
     private static final int TIMEOUT_FLUSH_ATTEMPTS = 3;
-    private AtomicInteger part = new AtomicInteger();
     private UploadState uploadAggregate = null;
     private final Map<Long, UploadState> timestampBasedUploads = new ConcurrentHashMap<>();
-    // The uploads completed for each timestamp window, guarded by the lock. A window is uploaded again when it gets
-    // more messages after its upload was completed (batchMessageNumber, batchSize or streamingUploadTimeout); the new
-    // object gets a name of its own, as an object with the name of the first one would replace it. The count of a
-    // window starts from the objects of the window already in the bucket (uploaded before a restart). Windows come in
-    // time order, so only the windows seen last are kept, and a long-running producer does not keep every window.
-    private final Map<Long, Integer> completedUploadsByWindow = new LinkedHashMap<>() {
-        @Override
-        protected boolean removeEldestEntry(Map.Entry<Long, Integer> eldest) {
-            return size() > MAX_COUNTED_WINDOWS;
-        }
-    };
     private final Lock lock = new ReentrantLock();
     private transient String s3ProducerToString;
     private ScheduledExecutorService timeoutCheckerExecutorService;
+    private boolean namingStateRegistered;
+    private final AWS2S3StreamUploadNamingState localNamingState = new AWS2S3StreamUploadNamingState();
     private ChecksumAlgorithm algorithm = ChecksumAlgorithm.CRC32;
 
     public AWS2S3StreamUploadProducer(final Endpoint endpoint) {
@@ -115,9 +101,14 @@ public class AWS2S3StreamUploadProducer extends DefaultProducer {
                     getConfiguration().getStreamingUploadTimeout(), getConfiguration().getStreamingUploadTimeout(),
                     TimeUnit.MILLISECONDS);
         }
-        if (getConfiguration().getRestartingPolicy().equals(AWSS3RestartingPolicyEnum.lastPart)) {
-            setStartingPart();
+        boolean useLastPart = getConfiguration().getRestartingPolicy().equals(AWSS3RestartingPolicyEnum.lastPart)
+                && getConfiguration().getNamingStrategy().equals(AWSS3NamingStrategyEnum.progressive);
+        if (getConfiguration().getRestartingPolicy().equals(AWSS3RestartingPolicyEnum.lastPart) && !useLastPart) {
+            LOG.info("lastPart restarting policy can be used only with progressive naming strategy");
         }
+        namingState().producerStarted(useLastPart,
+                useLastPart ? this::findStartingPart : null);
+        namingStateRegistered = true;
     }
 
     @Override
@@ -137,15 +128,22 @@ public class AWS2S3StreamUploadProducer extends DefaultProducer {
                 if (ObjectHelper.isNotEmpty(state) && state.buffer.size() > 0) {
                     uploadPart(state);
                     completeUpload(state);
-                    completedUploadsByWindow.merge(entry.getKey(), 1, Integer::sum);
                 }
             }
         } finally {
             // the uploads are completed, or failed and reported by the stop: when started again, the producer
             // starts new uploads and does not add to these
+            releaseProgressivePart(uploadAggregate);
             uploadAggregate = null;
+            for (Map.Entry<Long, UploadState> entry : timestampBasedUploads.entrySet()) {
+                releaseTimestampUpload(entry.getKey(), entry.getValue());
+            }
             timestampBasedUploads.clear();
             lock.unlock();
+            if (namingStateRegistered) {
+                namingStateRegistered = false;
+                namingState().producerStopped();
+            }
         }
         super.doStop();
 
@@ -191,9 +189,9 @@ public class AWS2S3StreamUploadProducer extends DefaultProducer {
                         if (ObjectHelper.isNotEmpty(state) && state.buffer.size() > 0) {
                             TimeoutFlush flush = flushOnTimeout(state);
                             if (flush == TimeoutFlush.COMPLETED) {
-                                completedUploadsByWindow.merge(entry.getKey(), 1, Integer::sum);
                             }
                             if (flush != TimeoutFlush.KEPT) {
+                                releaseTimestampUpload(entry.getKey(), state);
                                 keysToRemove.add(entry.getKey());
                             }
                         }
@@ -265,6 +263,7 @@ public class AWS2S3StreamUploadProducer extends DefaultProducer {
             getEndpoint().getS3Client()
                     .abortMultipartUpload(AbortMultipartUploadRequest.builder().bucket(getConfiguration().getBucketName())
                             .key(state.dynamicKeyName).uploadId(state.initResponse.uploadId()).build());
+            releaseProgressivePart(state);
         } catch (Exception e) {
             LOG.warn("Aborting the multipart upload {} of {} failed: {}", state.initResponse.uploadId(), state.dynamicKeyName,
                     e.toString());
@@ -406,8 +405,13 @@ public class AWS2S3StreamUploadProducer extends DefaultProducer {
 
             LOG.trace("Initiating multipart upload [{}] from exchange [{}]...", createMultipartUploadRequest, exchange);
             if (state.initResponse == null) {
-                state.initResponse
-                        = getEndpoint().getS3Client().createMultipartUpload(createMultipartUploadRequest.build());
+                try {
+                    state.initResponse
+                            = getEndpoint().getS3Client().createMultipartUpload(createMultipartUploadRequest.build());
+                } catch (Exception e) {
+                    releaseProgressivePart(state);
+                    throw e;
+                }
             }
 
             try {
@@ -438,6 +442,7 @@ public class AWS2S3StreamUploadProducer extends DefaultProducer {
                 getEndpoint().getS3Client()
                         .abortMultipartUpload(AbortMultipartUploadRequest.builder().bucket(getConfiguration().getBucketName())
                                 .key(state.dynamicKeyName).uploadId(state.initResponse.uploadId()).build());
+                releaseProgressivePart(state);
                 throw e;
             }
         }
@@ -499,8 +504,11 @@ public class AWS2S3StreamUploadProducer extends DefaultProducer {
                     final String keyName = getConfiguration().getKeyName();
                     final String fileName = AWS2S3Utils.determineFileName(keyName);
                     final String extension = AWS2S3Utils.determineFileExtension(keyName);
+                    state = newState;
+                    int uploadNumber = reserveTimestampUpload(timestampWindow, fileName, extension);
+                    newState.timestampReservationActive = true;
                     newState.dynamicKeyName = generateTimestampBasedFileName(fileName, extension, timestampWindow,
-                            completedUploads(timestampWindow, fileName, extension));
+                            uploadNumber);
 
                     // Initialize multipart upload
                     CreateMultipartUploadRequest.Builder createMultipartUploadRequest
@@ -550,7 +558,7 @@ public class AWS2S3StreamUploadProducer extends DefaultProducer {
                         uploadPart(state);
                     CompleteMultipartUploadResponse uploadResult = completeUpload(state);
                     timestampBasedUploads.remove(timestampWindow);
-                    completedUploadsByWindow.merge(timestampWindow, 1, Integer::sum);
+                    releaseTimestampUpload(timestampWindow, state);
                     if (getConfiguration().isMultiPartUpload()) {
                         maxRead = Math.toIntExact(getConfiguration().getPartSize());
                     }
@@ -569,7 +577,10 @@ public class AWS2S3StreamUploadProducer extends DefaultProducer {
                             .abortMultipartUpload(
                                     AbortMultipartUploadRequest.builder().bucket(getConfiguration().getBucketName())
                                             .key(state.dynamicKeyName).uploadId(state.initResponse.uploadId()).build());
+                }
+                if (state != null && state.timestampReservationActive) {
                     timestampBasedUploads.remove(timestampWindow);
+                    releaseTimestampUpload(timestampWindow, state);
                 }
                 throw e;
             }
@@ -588,20 +599,22 @@ public class AWS2S3StreamUploadProducer extends DefaultProducer {
         try {
             final CompleteMultipartUploadResponse uploadResult
                     = getEndpoint().getS3Client().completeMultipartUpload(compRequest);
+            state.progressiveReservationActive = false; // the object now exists in S3
 
             // Converting the index to String can cause extra overhead
             if (LOG.isDebugEnabled()) {
-                LOG.debug("Completed upload for the part {}, multipart {} with etag {} at index {}", part, state.multipartIndex,
+                LOG.debug("Completed upload for the part {}, multipart {} with etag {} at index {}", state.part,
+                        state.multipartIndex,
                         uploadResult.eTag(),
                         state.index);
             }
-            part.getAndIncrement();
             return uploadResult;
         } catch (Exception e) {
             LOG.warn("Error completing multipart upload - Multipart upload will be aborted", e);
             getEndpoint().getS3Client()
                     .abortMultipartUpload(AbortMultipartUploadRequest.builder().bucket(getConfiguration().getBucketName())
                             .key(state.dynamicKeyName).uploadId(state.initResponse.uploadId()).build());
+            releaseProgressivePart(state);
             throw e;
         }
     }
@@ -673,16 +686,26 @@ public class AWS2S3StreamUploadProducer extends DefaultProducer {
     }
 
     /**
-     * The number of the completed uploads of a timestamp window. The first time this producer sees the window, it is
-     * the number of the objects of the window in the bucket, so an upload after a restart does not replace them.
+     * Reserves the next object number for a timestamp window. The endpoint shares this reservation across producers;
+     * reserving before the upload completes prevents two producers from opening multipart uploads with the same key.
      */
-    private int completedUploads(long timestampWindow, String fileName, String extension) {
-        Integer completed = completedUploadsByWindow.get(timestampWindow);
-        if (completed == null) {
-            completed = uploadsInBucket(generateTimestampBasedFileName(fileName, null, timestampWindow, 0), extension);
-            completedUploadsByWindow.put(timestampWindow, completed);
+    private int reserveTimestampUpload(long timestampWindow, String fileName, String extension) {
+        return namingState().reserveTimestampUpload(timestampWindow,
+                () -> uploadsInBucket(generateTimestampBasedFileName(fileName, null, timestampWindow, 0), extension));
+    }
+
+    private void releaseTimestampUpload(long timestampWindow, UploadState state) {
+        if (state.timestampReservationActive) {
+            state.timestampReservationActive = false;
+            namingState().releaseTimestampUpload(timestampWindow);
         }
-        return completed;
+    }
+
+    private void releaseProgressivePart(UploadState state) {
+        if (state != null && state.progressiveReservationActive) {
+            state.progressiveReservationActive = false;
+            namingState().releaseProgressivePart(state.part);
+        }
     }
 
     /**
@@ -739,12 +762,11 @@ public class AWS2S3StreamUploadProducer extends DefaultProducer {
     }
 
     /**
-     * The name of an upload of a timestamp window: the first upload of the window has the name of the window, a later
-     * one (the window got more messages after its upload was completed) gets the number of the uploads before it as a
-     * suffix, so it does not replace them.
+     * The name of an upload of a timestamp window. Each new upload reserves the next number when its multipart upload
+     * is opened, so another producer cannot open an upload with the same key while this one is in progress.
      */
     private String generateTimestampBasedFileName(
-            String baseFileName, String extension, long timestampWindow, int completedUploads) {
+            String baseFileName, String extension, long timestampWindow, int uploadNumber) {
         Date windowStart = new Date(timestampWindow);
         Date windowEnd = new Date(timestampWindow + getConfiguration().getTimestampWindowSizeMillis());
 
@@ -764,8 +786,8 @@ public class AWS2S3StreamUploadProducer extends DefaultProducer {
         SimpleDateFormat timeFormat = new SimpleDateFormat(timePattern);
         timeFormat.setTimeZone(TimeZone.getTimeZone("UTC"));
         String timeRange = timeFormat.format(windowStart) + "-" + timeFormat.format(windowEnd);
-        if (completedUploads > 0) {
-            timeRange = timeRange + "-" + completedUploads;
+        if (uploadNumber > 0) {
+            timeRange = timeRange + "-" + uploadNumber;
         }
 
         if (extension != null && !extension.isEmpty()) {
@@ -797,32 +819,39 @@ public class AWS2S3StreamUploadProducer extends DefaultProducer {
         return null;
     }
 
-    private void setStartingPart() {
-        if (getConfiguration().getNamingStrategy().equals(AWSS3NamingStrategyEnum.progressive)) {
-            ArrayList<S3Object> list = new ArrayList<>();
-            ListObjectsV2Request request = ListObjectsV2Request.builder().bucket(getConfiguration().getBucketName())
-                    .prefix(AWS2S3Utils.determineFileName(getConfiguration().getKeyName())).build();
-            ListObjectsV2Iterable listRes = getEndpoint().getS3Client().listObjectsV2Paginator(request);
-            listRes.stream()
-                    .flatMap(r -> r.contents().stream())
-                    .forEach(content -> list.add(content));
-            if (!list.isEmpty()) {
-                list.sort(Comparator.comparing(S3Object::lastModified));
-                int listSize = list.size();
-                String fileName = AWS2S3Utils.determineFileName(list.get(listSize - 1).key());
-                int position = fileName.lastIndexOf("-");
-                if (position != -1) {
-                    String partString = fileName.substring(position + 1);
-                    if (ObjectHelper.isNotEmpty(partString)) {
-                        part.getAndSet(Integer.parseInt(partString) + 1);
-                    }
-                } else {
-                    part.getAndSet(1);
+    private int findStartingPart() {
+        ArrayList<S3Object> list = new ArrayList<>();
+        ListObjectsV2Request request = ListObjectsV2Request.builder().bucket(getConfiguration().getBucketName())
+                .prefix(AWS2S3Utils.determineFileName(getConfiguration().getKeyName())).build();
+        ListObjectsV2Iterable listRes = getEndpoint().getS3Client().listObjectsV2Paginator(request);
+        listRes.stream()
+                .flatMap(r -> r.contents().stream())
+                .forEach(list::add);
+        if (!list.isEmpty()) {
+            list.sort(Comparator.comparing(S3Object::lastModified));
+            int listSize = list.size();
+            String fileName = AWS2S3Utils.determineFileName(list.get(listSize - 1).key());
+            int position = fileName.lastIndexOf("-");
+            if (position != -1) {
+                String partString = fileName.substring(position + 1);
+                if (ObjectHelper.isNotEmpty(partString)) {
+                    return Integer.parseInt(partString) + 1;
                 }
+            } else {
+                return 1;
             }
-        } else {
-            LOG.info("lastPart restarting policy can be used only with progressive naming strategy");
         }
+        return 0;
+    }
+
+    /**
+     * Returns the endpoint-scoped naming allocator. A producer-local fallback preserves the previous isolated-producer
+     * behavior for endpoint implementations that do not expose the allocator; the built-in AWS2S3Endpoint always
+     * returns its shared instance.
+     */
+    private AWS2S3StreamUploadNamingState namingState() {
+        AWS2S3StreamUploadNamingState shared = getEndpoint().getStreamUploadNamingState();
+        return shared != null ? shared : localNamingState;
     }
 
     protected AWS2S3Configuration getConfiguration() {
@@ -904,6 +933,8 @@ public class AWS2S3StreamUploadProducer extends DefaultProducer {
         int part;
         // the runs of the timeout task that failed to upload the buffered data
         int failedTimeoutFlushes;
+        boolean timestampReservationActive;
+        boolean progressiveReservationActive;
         List<CompletedPart> completedParts = new ArrayList<>();
         UploadBuffer buffer;
         String dynamicKeyName;
@@ -914,7 +945,10 @@ public class AWS2S3StreamUploadProducer extends DefaultProducer {
         UploadState() {
             index = 1;
             multipartIndex = 1;
-            part = AWS2S3StreamUploadProducer.this.part.get();
+            boolean progressiveNaming = !getConfiguration().isTimestampGroupingEnabled()
+                    && getConfiguration().getNamingStrategy().equals(AWSS3NamingStrategyEnum.progressive);
+            part = progressiveNaming ? namingState().nextProgressivePart() : 0;
+            progressiveReservationActive = progressiveNaming;
             buffer = new UploadBuffer();
         }
     }
