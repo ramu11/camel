@@ -4017,9 +4017,9 @@ public interface DebeziumPostgresEndpointBuilderFactory {
         }
         /**
          * The key of the event as a Kafka Connect Struct by default, usually
-         * the primary key columns of the row, or as a Map when the endpoint
-         * option convertStructsToMaps is enabled. Null for a table without a
-         * primary key.
+         * the primary key columns of the row, or as a Map when the option
+         * convertStructsToMaps is enabled. Null for a table without a primary
+         * key.
          * 
          * The option is a: {@code Struct} type.
          * 
@@ -4061,9 +4061,9 @@ public interface DebeziumPostgresEndpointBuilderFactory {
         }
         /**
          * The row before the change as a Kafka Connect Struct by default, or a
-         * Map when the convertStructsToMaps is enabled. It is set for an update
-         * or a delete when the connector provides it, and is null for an insert
-         * and a snapshot read.
+         * Map when the option convertStructsToMaps is enabled. It is set for an
+         * update or a delete when the connector provides it, and is null for an
+         * insert and a snapshot read.
          * 
          * The option is a: {@code Struct} type.
          * 
