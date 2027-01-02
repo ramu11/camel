@@ -42,4 +42,13 @@ public final class DebeziumTestEndpoint extends DebeziumEndpoint<FileConnectorEm
     public void setConfiguration(final FileConnectorEmbeddedDebeziumConfiguration configuration) {
         this.configuration = configuration;
     }
+
+    // Expose the inherited configuration option to URI binding in this test-only endpoint.
+    public boolean isConvertStructsToMaps() {
+        return getConfiguration().isConvertStructsToMaps();
+    }
+
+    public void setConvertStructsToMaps(boolean convertStructsToMaps) {
+        getConfiguration().setConvertStructsToMaps(convertStructsToMaps);
+    }
 }

@@ -114,7 +114,7 @@ d:
 * `orders` after the colon is a name that you choose. Debezium saves its position under this name, so do not change it later.
 * `topicPrefix` is a name for the database. It is required, also without Kafka. When your application has two of these routes for the same kind of database, give each one its own `topicPrefix`. With the same one, the second route waits for about two minutes before it reads anything, as the metrics of both have the same name.
 
-[summary="Table of the operations c, u, d, r and t with body and CamelDebeziumBefore; header CamelDebeziumKey, SourceMetadata, Identifier, DdlSQL; includeSchemaChanges=false",summary-hash=33057bc7]
+[summary="Table of the operations c, u, d, r and t with body and CamelDebeziumBefore; header CamelDebeziumKey, SourceMetadata, Identifier, DdlSQL; includeSchemaChanges=false",summary-hash=4c7bb2ca]
 == What You Get
 
 The header `CamelDebeziumOperation` tells you what has happened:
@@ -172,7 +172,7 @@ These headers help you too:
 
 MySQL, SQL Server, Oracle and Db2 also send a message when a table is created or changed. Such a message has no operation and no body, and some of them come at the first start too. Set `includeSchemaChanges=false` when you do not want them.
 
-[summary="Body is a Struct: convertBodyTo Map before marshal json, otherwise the JSON is empty; choice for deletes; decimalHandlingMode=string, timePrecisionMode=isostring; the Schema in Java",summary-hash=1144f97b]
+[summary="Body is a Struct by default; convertStructsToMaps=true converts the body and headers to ordered Maps for Map access and JSON; choice for deletes; decimalHandlingMode=string, timePrecisionMode=isostring; the Schema in Java",summary-hash=406cd0d3]
 == Use the Row
 
 The body is a `Struct`, a class of Kafka Connect. To read its columns as a `Map` or marshal it to JSON, enable `convertStructsToMaps=true`. Camel then converts the body and the `CamelDebeziumKey` and `CamelDebeziumBefore` headers to ordered Maps. You can read a column with `${body[product]}`. Set the option on one endpoint URI, or globally for a component in `application.properties` with `camel.component.debezium-postgres.convert-structs-to-maps=true`. When the option is disabled, convert the body to a `Map` explicitly before marshalling. This route sends each row to Kafka and handles deleted rows on their own, as they have no body:

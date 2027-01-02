@@ -106,18 +106,6 @@ public abstract class DebeziumEndpoint<C extends EmbeddedDebeziumConfiguration> 
         return exchange;
     }
 
-    /**
-     * Compatibility accessors for checked-in generated endpoint configurers. The component schema generator refreshes
-     * those configurers during process-classes.
-     */
-    public boolean isConvertStructsToMaps() {
-        return getConfiguration().isConvertStructsToMaps();
-    }
-
-    public void setConvertStructsToMaps(boolean convertStructsToMaps) {
-        getConfiguration().setConvertStructsToMaps(convertStructsToMaps);
-    }
-
     private Object convertValueIfConfigured(Object value) {
         return getConfiguration().isConvertStructsToMaps() ? DebeziumTypeConverter.convertValue(value) : value;
     }
