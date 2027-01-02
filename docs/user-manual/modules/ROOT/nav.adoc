@@ -1,6 +1,7 @@
 .Learn
 * xref:getting-started.adoc[Getting Started]
 ** xref:first-integration.adoc[Your First Integration]
+** xref:kafka-to-database.adoc[From Kafka to a Database]
 ** xref:first-maven-project.adoc[Your First Maven Project]
 ** xref:what-are-the-dependencies.adoc[What are the dependencies?]
 ** link:/community/books/[Books]
@@ -97,6 +98,7 @@
 ** xref:exposing-routes-to-ai-agents.adoc[Exposing Routes to AI Agents]
 ** xref:governed-ai-agents.adoc[Governed AI Agents]
 ** xref:camel-jbang-mcp.adoc[Camel CLI MCP Server]
+*** xref:camel-jbang-mcp-tools.adoc[Tools in Detail]
 ** xref:camel-jbang-ai.adoc[Camel CLI AI Tools]
 *** xref:camel-jbang-ai-providers.adoc[AI Providers and Local Models]
 ** xref:camel-jbang-tui-ai-ways.adoc[Camel TUI Ways to Use AI]
@@ -170,6 +172,7 @@
 ** xref:camel-jbang-transforming.adoc[Data Transformation]
 ** xref:camel-jbang-validation.adoc[Validation]
 ** xref:camel-jbang-verify.adoc[Verify (Preview)]
+*** xref:camel-jbang-verify-reference.adoc[Verify Reference (Preview)]
 ** xref:camel-jbang-devtools.adoc[Development Tools]
 ** xref:camel-jbang-debugging.adoc[Debugging]
 ** xref:camel-jbang-managing.adoc[Managing Integrations]

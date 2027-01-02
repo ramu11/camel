@@ -74,6 +74,32 @@ public interface DebeziumPostgresComponentBuilderFactory {
     
         
         /**
+         * Whether to stop at a change event that the route failed to process,
+         * without saving its position. The Debezium engine then stops with a
+         * failure. With restartOnFailure, a new engine gets the same event
+         * again after restartDelay, so an event that always fails is tried
+         * again and again, and the events after it wait. Without it, the route
+         * receives no more events until it is restarted, and then gets the same
+         * event again. An exception that the error handler has handled, such as
+         * by a dead letter channel, is not a failure. When false, the exception
+         * handler gets the exception, and the consumer continues with the next
+         * event.
+         * 
+         * The option is a: &lt;code&gt;boolean&lt;/code&gt; type.
+         * 
+         * Default: false
+         * Group: consumer
+         * 
+         * &#64;param breakOnFirstError the value to set
+         * &#64;return the dsl builder
+         */
+        default DebeziumPostgresComponentBuilder breakOnFirstError(boolean breakOnFirstError) {
+            doSetProperty("breakOnFirstError", breakOnFirstError);
+            return this;
+        }
+    
+        
+        /**
          * Allows for bridging the consumer to the Camel routing Error Handler,
          * which means any exceptions (if possible) occurred while the Camel
          * consumer is trying to pickup incoming messages, or the likes, will
@@ -115,6 +141,27 @@ public interface DebeziumPostgresComponentBuilderFactory {
          */
         default DebeziumPostgresComponentBuilder configuration(org.apache.camel.component.debezium.postgres.configuration.PostgresConnectorEmbeddedDebeziumConfiguration configuration) {
             doSetProperty("configuration", configuration);
+            return this;
+        }
+    
+        
+        /**
+         * Whether Kafka Connect Struct values in the message body and the
+         * CamelDebeziumKey and CamelDebeziumBefore headers are converted to
+         * ordered Maps. Conversion is recursive for nested Struct values in
+         * maps and lists. This is useful when marshalling change events to
+         * JSON. The default is false, preserving Struct values.
+         * 
+         * The option is a: &lt;code&gt;boolean&lt;/code&gt; type.
+         * 
+         * Default: false
+         * Group: consumer
+         * 
+         * &#64;param convertStructsToMaps the value to set
+         * &#64;return the dsl builder
+         */
+        default DebeziumPostgresComponentBuilder convertStructsToMaps(boolean convertStructsToMaps) {
+            doSetProperty("convertStructsToMaps", convertStructsToMaps);
             return this;
         }
     
@@ -2974,8 +3021,10 @@ public interface DebeziumPostgresComponentBuilderFactory {
                 Object value) {
             switch (name) {
             case "additionalProperties": getOrCreateConfiguration((DebeziumPostgresComponent) component).setAdditionalProperties((java.util.Map) value); return true;
+            case "breakOnFirstError": getOrCreateConfiguration((DebeziumPostgresComponent) component).setBreakOnFirstError((boolean) value); return true;
             case "bridgeErrorHandler": ((DebeziumPostgresComponent) component).setBridgeErrorHandler((boolean) value); return true;
             case "configuration": ((DebeziumPostgresComponent) component).setConfiguration((org.apache.camel.component.debezium.postgres.configuration.PostgresConnectorEmbeddedDebeziumConfiguration) value); return true;
+            case "convertStructsToMaps": getOrCreateConfiguration((DebeziumPostgresComponent) component).setConvertStructsToMaps((boolean) value); return true;
             case "internalKeyConverter": getOrCreateConfiguration((DebeziumPostgresComponent) component).setInternalKeyConverter((java.lang.String) value); return true;
             case "internalValueConverter": getOrCreateConfiguration((DebeziumPostgresComponent) component).setInternalValueConverter((java.lang.String) value); return true;
             case "offsetCommitPolicy": getOrCreateConfiguration((DebeziumPostgresComponent) component).setOffsetCommitPolicy((java.lang.String) value); return true;

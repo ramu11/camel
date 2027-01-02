@@ -91,6 +91,54 @@ public interface DebeziumMongodbEndpointBuilderFactory {
             return this;
         }
         /**
+         * Whether to stop at a change event that the route failed to process,
+         * without saving its position. The Debezium engine then stops with a
+         * failure. With restartOnFailure, a new engine gets the same event
+         * again after restartDelay, so an event that always fails is tried
+         * again and again, and the events after it wait. Without it, the route
+         * receives no more events until it is restarted, and then gets the same
+         * event again. An exception that the error handler has handled, such as
+         * by a dead letter channel, is not a failure. When false, the exception
+         * handler gets the exception, and the consumer continues with the next
+         * event.
+         * 
+         * The option is a: <code>boolean</code> type.
+         * 
+         * Default: false
+         * Group: consumer
+         * 
+         * @param breakOnFirstError the value to set
+         * @return the dsl builder
+         */
+        default DebeziumMongodbEndpointBuilder breakOnFirstError(boolean breakOnFirstError) {
+            doSetProperty("breakOnFirstError", breakOnFirstError);
+            return this;
+        }
+        /**
+         * Whether to stop at a change event that the route failed to process,
+         * without saving its position. The Debezium engine then stops with a
+         * failure. With restartOnFailure, a new engine gets the same event
+         * again after restartDelay, so an event that always fails is tried
+         * again and again, and the events after it wait. Without it, the route
+         * receives no more events until it is restarted, and then gets the same
+         * event again. An exception that the error handler has handled, such as
+         * by a dead letter channel, is not a failure. When false, the exception
+         * handler gets the exception, and the consumer continues with the next
+         * event.
+         * 
+         * The option will be converted to a <code>boolean</code> type.
+         * 
+         * Default: false
+         * Group: consumer
+         * 
+         * @param breakOnFirstError the value to set
+         * @return the dsl builder
+         */
+        default DebeziumMongodbEndpointBuilder breakOnFirstError(String breakOnFirstError) {
+            doSetProperty("breakOnFirstError", breakOnFirstError);
+            return this;
+        }
+        /**
          * Whether Kafka Connect Struct values in the message body and the
          * CamelDebeziumKey and CamelDebeziumBefore headers are converted to
          * ordered Maps. Conversion is recursive for nested Struct values in
@@ -3378,7 +3426,7 @@ public interface DebeziumMongodbEndpointBuilderFactory {
          * option convertStructsToMaps is enabled. Null for a table without a
          * primary key.
          * 
-         * The option is a: {@code Object} type.
+         * The option is a: {@code Struct} type.
          * 
          * Group: consumer
          * 
@@ -3418,11 +3466,11 @@ public interface DebeziumMongodbEndpointBuilderFactory {
         }
         /**
          * The row before the change as a Kafka Connect Struct by default, or a
-         * Map when the endpoint option convertStructsToMaps is enabled. It is
-         * set for an update or a delete when the connector provides it, and is
-         * null for an insert and a snapshot read.
+         * Map when the convertStructsToMaps is enabled. It is set for an update
+         * or a delete when the connector provides it, and is null for an insert
+         * and a snapshot read.
          * 
-         * The option is a: {@code Object} type.
+         * The option is a: {@code Struct} type.
          * 
          * Group: consumer
          * 

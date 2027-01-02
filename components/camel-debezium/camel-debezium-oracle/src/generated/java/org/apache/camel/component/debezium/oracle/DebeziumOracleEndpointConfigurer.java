@@ -28,6 +28,8 @@ public class DebeziumOracleEndpointConfigurer extends PropertyConfigurerSupport 
         case "archiveLogHours": target.getConfiguration().setArchiveLogHours(property(camelContext, long.class, value)); return true;
         case "binaryhandlingmode":
         case "binaryHandlingMode": target.getConfiguration().setBinaryHandlingMode(property(camelContext, java.lang.String.class, value)); return true;
+        case "breakonfirsterror":
+        case "breakOnFirstError": target.getConfiguration().setBreakOnFirstError(property(camelContext, boolean.class, value)); return true;
         case "bridgeerrorhandler":
         case "bridgeErrorHandler": target.setBridgeErrorHandler(property(camelContext, boolean.class, value)); return true;
         case "capturemode":
@@ -388,6 +390,8 @@ public class DebeziumOracleEndpointConfigurer extends PropertyConfigurerSupport 
         case "archiveLogHours": return long.class;
         case "binaryhandlingmode":
         case "binaryHandlingMode": return java.lang.String.class;
+        case "breakonfirsterror":
+        case "breakOnFirstError": return boolean.class;
         case "bridgeerrorhandler":
         case "bridgeErrorHandler": return boolean.class;
         case "capturemode":
@@ -749,6 +753,8 @@ public class DebeziumOracleEndpointConfigurer extends PropertyConfigurerSupport 
         case "archiveLogHours": return target.getConfiguration().getArchiveLogHours();
         case "binaryhandlingmode":
         case "binaryHandlingMode": return target.getConfiguration().getBinaryHandlingMode();
+        case "breakonfirsterror":
+        case "breakOnFirstError": return target.getConfiguration().isBreakOnFirstError();
         case "bridgeerrorhandler":
         case "bridgeErrorHandler": return target.isBridgeErrorHandler();
         case "capturemode":

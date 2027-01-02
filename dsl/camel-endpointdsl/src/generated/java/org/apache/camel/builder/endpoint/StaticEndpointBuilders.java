@@ -40,9 +40,10 @@ public class StaticEndpointBuilders {
      * Path parameter: agentCardSource (required)
      * Where the agent card comes from: a JSON file on the classpath
      * (classpath:) or in the file system (file:), an http:// or https:// URL
-     * that the endpoint downloads the card from when it starts, or a plain
-     * name, which is the agent name when no card gives one. A URL that does not
-     * end with .json gets the path /.well-known/agent-card.json. The consumer
+     * that the endpoint downloads the card from when it starts (the producer
+     * with the first message when lazyStartProducer is true), or a plain name,
+     * which is the agent name when no card gives one. A URL that does not end
+     * with .json gets the path /.well-known/agent-card.json. The consumer
      * serves the card as its own. The producer calls the URL that the card
      * gives for protocolBinding, or this URL without the well-known path when
      * the card gives none or when apiKey, bearerToken, oauthProfile or TLS key
@@ -68,9 +69,10 @@ public class StaticEndpointBuilders {
      * Path parameter: agentCardSource (required)
      * Where the agent card comes from: a JSON file on the classpath
      * (classpath:) or in the file system (file:), an http:// or https:// URL
-     * that the endpoint downloads the card from when it starts, or a plain
-     * name, which is the agent name when no card gives one. A URL that does not
-     * end with .json gets the path /.well-known/agent-card.json. The consumer
+     * that the endpoint downloads the card from when it starts (the producer
+     * with the first message when lazyStartProducer is true), or a plain name,
+     * which is the agent name when no card gives one. A URL that does not end
+     * with .json gets the path /.well-known/agent-card.json. The consumer
      * serves the card as its own. The producer calls the URL that the card
      * gives for protocolBinding, or this URL without the well-known path when
      * the card gives none or when apiKey, bearerToken, oauthProfile or TLS key
@@ -3195,7 +3197,10 @@ public class StaticEndpointBuilders {
      * Syntax: <code>azure-functions:functionApp/functionName</code>
      * 
      * Path parameter: functionApp (required)
-     * The Azure Function App name
+     * The name of the function app. For invokeFunction, it can also be the full
+     * host name of the app, which must end with .azurewebsites.net, such as
+     * myapp-a1b2c3d4e5.westeurope-01.azurewebsites.net: use it for an app with
+     * a unique default host name.
      * 
      * Path parameter: functionName
      * The function within the function app. Required for the invokeFunction and
@@ -3218,7 +3223,10 @@ public class StaticEndpointBuilders {
      * Syntax: <code>azure-functions:functionApp/functionName</code>
      * 
      * Path parameter: functionApp (required)
-     * The Azure Function App name
+     * The name of the function app. For invokeFunction, it can also be the full
+     * host name of the app, which must end with .azurewebsites.net, such as
+     * myapp-a1b2c3d4e5.westeurope-01.azurewebsites.net: use it for an app with
+     * a unique default host name.
      * 
      * Path parameter: functionName
      * The function within the function app. Required for the invokeFunction and
